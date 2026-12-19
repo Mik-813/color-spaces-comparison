@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color spaces comparison</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%23777%27/%3E%3C/svg%3E">
+<meta name="description" content="Compare hue strips across okLCH, CIELAB, CIELUV, HSLuv, okHSL, HSL and HSV, in color and in monochrome, with 3D gamut views.">
+<style>
+  :root {
+    --bg: #131313;
+    --surface: #1b1b1b;
+    --line: #2c2c2c;
+    --text: #ececec;
+    --muted: #a3a3a3;
+    --accent: #f2f2f2;
+    --warn: #ff7a7a;
+    --ok: #8fd6a4;
+    --r: 6px;
+    --fs-xs: 0.75rem;
+    --fs-sm: 0.8125rem;
+    --fs-md: 0.9375rem;
+    --fs-lg: 1.125rem;
+    --fs-xl: 1.5rem;
+    --ease: 180ms cubic-bezier(.2,.7,.3,1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 var(--fs-md)/1.5 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-feature-settings: "tnum" 1;
+  }
+  h1, h2, h3, p { margin: 0; }
+  .num { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: var(--fs-sm); }
+
+  header.top {
+    max-width: 1400px; margin: 0 auto; padding: 2.5rem 1.5rem 1.25rem;
+    display: grid; gap: 0.5rem;
+  }
+  header.top h1 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; }
+  header.top p { color: var(--muted); max-width: 68ch; }
+
+  .controls {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(19,19,19,0.96);
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-inner {
+    max-width: 1400px; margin: 0 auto; padding: 0.75rem 1.5rem;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 2rem;
+  }
+  .field { display: flex; align-items: center; gap: 0.75rem; flex: 1 1 260px; min-width: 0; }
+  .field label { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; width: 5.5rem; }
+  .field output { width: 3.5rem; text-align: right; color: var(--text); }
+  input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); height: 1.5rem; }
+
+  button {
+    font: inherit; font-size: var(--fs-sm); color: var(--text);
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 0.45rem 0.85rem; cursor: pointer;
+    transition: background var(--ease), border-color var(--ease), color var(--ease);
+  }
+  button:hover { border-color: #4a4a4a; }
+  button[aria-pressed=true] { background: var(--accent); color: #111; border-color: var(--accent); }
+  button.ghost { background: transparent; color: var(--muted); }
+  button.ghost:hover { color: var(--text); }
+  :focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+  .btns { display: flex; gap: 0.5rem; }
+
+  main {
+    max-width: 1400px; margin: 0 auto; padding: 1.5rem 1.5rem 4rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 2.5rem;
+    align-items: start;
+  }
+  .section-title { font-size: var(--fs-lg); font-weight: 600; margin-bottom: 0.25rem; }
+  .section-sub { color: var(--muted); font-size: var(--fs-sm); margin-bottom: 1.25rem; max-width: 62ch; }
+
+  #strips { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+  .strip { cursor: pointer; border-radius: var(--r); padding: 0.6rem 0.6rem 0.4rem; margin: -0.6rem -0.6rem -0.4rem; transition: background var(--ease); }
+  .strip:hover { background: #181818; }
+  .strip.is-selected { background: var(--surface); }
+  .strip-head { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 0.5rem; }
+  .strip-head h3 { font-size: var(--fs-md); font-weight: 600; min-width: 6.5rem; }
+  .param { color: var(--muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: var(--fs-xs); white-space: pre; }
+  .metric { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+  .metric-val { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--text); display: inline-block; min-width: 3.2rem; text-align: right; }
+  .strip.is-flat .metric-val { color: var(--ok); }
+  .strip canvas { display: block; width: 100%; height: 72px; border-radius: 4px; image-rendering: auto; }
+  .axis { display: flex; justify-content: space-between; color: #707070; font-size: 0.6875rem; margin-top: 0.25rem; }
+
+  .viewer { position: sticky; top: 4.5rem; display: grid; gap: 1rem; }
+  .viewer-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .viewer-head .section-title { margin: 0; margin-right: auto; }
+  select {
+    font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--r); padding: 0.4rem 0.6rem;
+  }
+  #gamut {
+    width: 100%; aspect-ratio: 1 / 1; display: block; background: #0d0d0d;
+    border: 1px solid var(--line); border-radius: var(--r); cursor: grab; touch-action: none;
+  }
+  #gamut:active { cursor: grabbing; }
+  .legend { display: flex; gap: 1.25rem; font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 2px; background: #fff; vertical-align: middle; margin-right: 0.4rem; }
+  .legend i.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  dl.facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0 2rem; margin: 0; }
+  dl.facts dt { font-size: var(--fs-xs); color: var(--muted); }
+  dl.facts dd { margin: 0; font-weight: 600; }
+  #info-text { color: #cfcfcf; max-width: 60ch; }
+  .hint { font-size: var(--fs-xs); color: #7a7a7a; }
+
+  table.summary { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); margin-top: 2.5rem; }
+  table.summary caption { text-align: left; font-size: var(--fs-lg); font-weight: 600; padding-bottom: 0.75rem; }
+  table.summary th, table.summary td { text-align: left; padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--line); }
+  table.summary th { color: var(--muted); font-weight: 500; font-size: var(--fs-xs); }
+  footer { max-width: 1400px; margin: 0 auto; padding: 0 1.5rem 3rem; color: #7a7a7a; font-size: var(--fs-xs); }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 960px) {
+    main { grid-template-columns: 1fr; }
+    .viewer { position: static; }
+  }
+  @media (max-width: 560px) {
+    header.top { padding: 1.5rem 1rem 1rem; }
+    .controls-inner, main, footer { padding-left: 1rem; padding-right: 1rem; }
+    .controls-inner { gap: 0.5rem 1rem; }
+    .field label { width: 4.5rem; }
+    .strip-head { flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+    .metric { margin-left: 0; width: 100%; }
+    .strip canvas { height: 56px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Color spaces comparison</h1>
+  <p>Every strip sweeps hue from 0 to 360 deg at one lightness and one chroma. Turn on monochrome: a space that models brightness well stays one flat gray, a space that does not turns into stripes.</p>
+</header>
+
+<div class="controls" role="toolbar" aria-label="Global controls">
+  <div class="controls-inner">
+    <div class="field">
+      <label for="lightness">Lightness</label>
+      <input id="lightness" type="range" min="0.05" max="1" step="0.005" value="0.65">
+      <output id="lightness-out" class="num" for="lightness"></output>
+    </div>
+    <div class="field">
+      <label for="chroma">Chroma</label>
+      <input id="chroma" type="range" min="0" max="0.25" step="0.001" value="0.1">
+      <output id="chroma-out" class="num" for="chroma"></output>
+    </div>
+    <div class="btns">
+      <button id="mono" type="button" aria-pressed="false">Monochrome</button>
+      <button id="reset" type="button" class="ghost">Reset</button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section aria-labelledby="strips-title">
+    <h2 id="strips-title" class="section-title">Hue strips</h2>
+    <p class="section-sub">Sliders are in okLCH units and get translated into each space. Gray spread is the range of L* (0-1) across the monochrome strip, so 0 means one solid gray; white ticks under a strip mark hues that fell outside sRGB and were clipped. Click a strip to inspect it in 3D.</p>
+    <ol id="strips"></ol>
+
+    <table class="summary">
+      <caption>At a glance</caption>
+      <thead><tr><th>Space</th><th>Year</th><th>Flat in mono</th><th>Clips</th><th>Best for</th></tr></thead>
+      <tbody>
+        <tr><td>okLCH</td><td>2020</td><td>Mostly</td><td>Yes</td><td>Design tokens, gradients, CSS color</td></tr>
+        <tr><td>CIELAB LCh</td><td>1976</td><td>Mostly</td><td>Yes</td><td>Print, color difference (dE)</td></tr>
+        <tr><td>CIELUV LCh</td><td>1976</td><td>Mostly</td><td>Yes</td><td>Displays, additive light mixing</td></tr>
+        <tr><td>HSLuv</td><td>2015</td><td>Yes</td><td>No</td><td>Palettes with guaranteed contrast</td></tr>
+        <tr><td>okHSL</td><td>2021</td><td>Mostly</td><td>No</td><td>Color pickers that respect perception</td></tr>
+        <tr><td>HSL</td><td>1978</td><td>No</td><td>No</td><td>Quick tweaks, legacy CSS</td></tr>
+        <tr><td>HSV</td><td>1978</td><td>No</td><td>No</td><td>Classic picker UIs</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <aside class="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-head">
+      <h2 id="viewer-title" class="section-title">Gamut in 3D</h2>
+      <label class="hint" for="space-select">Space</label>
+      <select id="space-select"></select>
+    </div>
+    <canvas id="gamut" tabindex="0" role="img" aria-label="3D view of the sRGB gamut in the selected space. Drag or use arrow keys to rotate."></canvas>
+    <div class="viewer-head">
+      <div class="legend"><span><i></i>current strip</span><span><i class="dot"></i>clipped</span></div>
+      <button id="perceived" type="button" aria-pressed="false" title="Plot height as OKLab L instead of the space's own lightness">Height = perceived L</button>
+    </div>
+    <p class="hint">Dots are the surface of the sRGB cube; height is the space's lightness axis, distance from center is chroma or saturation. Turn on perceived L: if the white ring stays level, the space keeps brightness constant across hue.</p>
+    <dl class="facts">
+      <div><dt>Space</dt><dd id="info-name"></dd></div>
+      <div><dt>Year</dt><dd id="info-year"></dd></div>
+      <div><dt>Flat / Clips</dt><dd><span id="info-flat"></span> / <span id="info-clip"></span></dd></div>
+    </dl>
+    <p id="info-text"></p>
+  </aside>
+</main>
+
+<footer>
+  No dependencies. Color math in <a href="js/color.js">js/color.js</a>. okLCH and okHSL by Bjorn Ottosson, HSLuv by Alexei Boronine.
+</footer>
+
+<script src="js/color.js"></script>
+<script src="js/spaces.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
